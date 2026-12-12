@@ -6,14 +6,32 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 
-/// Ensures the executor dependency requirement excludes its incompatible 0.9.0
-/// release.
-#[test]
-fn test_executor_requirement_excludes_unsupported_release() {
-    let manifest: toml::Value = toml::from_str(include_str!("../Cargo.toml")).unwrap();
-    let requirement = manifest["dependencies"]["qubit-executor"]["version"].as_str().unwrap();
-    let requirement = semver::VersionReq::parse(requirement).unwrap();
+use std::fs;
+use std::path::Path;
 
-    assert!(!requirement.matches(&semver::Version::new(0, 9, 0)));
-    assert!(requirement.matches(&semver::Version::new(0, 9, 1)));
+/// Ensures source checkouts build against a sibling executor with the required
+/// task cancellation and recoverable submission APIs.
+#[test]
+fn test_executor_path_dependency_uses_supported_sibling() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let original = root.join("Cargo.toml.orig");
+    let packaged = original.is_file();
+    let manifest_path = if packaged { original } else { root.join("Cargo.toml") };
+    let manifest: toml::Value = toml::from_str(&fs::read_to_string(manifest_path).unwrap()).unwrap();
+    let dependency = &manifest["dependencies"]["qubit-executor"];
+    let path = dependency["path"].as_str().unwrap();
+    assert_eq!(path, "../rs-executor");
+    let requirement = dependency["version"].as_str().unwrap();
+    let requirement = semver::VersionReq::parse(requirement).unwrap();
+    let minimum = semver::Version::new(0, 9, 1);
+    assert!(requirement.matches(&minimum));
+    if !packaged {
+        let sibling = fs::read_to_string(root.join(path).join("Cargo.toml")).unwrap();
+        let sibling: toml::Value = toml::from_str(&sibling).unwrap();
+        let sibling_package = &sibling["package"];
+        assert_eq!(sibling_package["name"].as_str(), Some("qubit-executor"));
+        let version = semver::Version::parse(sibling_package["version"].as_str().unwrap()).unwrap();
+        assert!(version >= minimum);
+        assert!(requirement.matches(&version));
+    }
 }

@@ -148,8 +148,6 @@ dependencies = [
 [[package]]
 name = "qubit-executor"
 version = "0.9.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b51d16baaa44d86a92413bf6a94088a0be228beb193a0bf29b44c7d216adc61"
 dependencies = [
  "log",
  "oneshot",

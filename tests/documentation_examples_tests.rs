@@ -824,15 +824,11 @@ fn validate_dependency_requirement(
 ) -> Result<(), String> {
     let manifest_lower = caret_lower_bound(manifest_requirement, dependency, "Cargo.toml")?;
     let document_lower = caret_lower_bound(&document_dependency.version, dependency, "documentation")?;
-    let document_requirement = semver::VersionReq::parse(&document_dependency.version).map_err(|error| {
-        format!(
-            "documentation {dependency} requirement {:?} is invalid: {error}",
-            document_dependency.version
-        )
-    })?;
-    if document_lower < manifest_lower || !document_requirement.matches(&manifest_lower) {
+    let allowed_versions =
+        semver::VersionReq::parse(manifest_requirement).expect("the Cargo.toml requirement was validated");
+    if document_lower < manifest_lower || !allowed_versions.matches(&document_lower) {
         return Err(format!(
-            "documentation {dependency} requirement {:?} is below or excludes Cargo.toml requirement {manifest_requirement:?}",
+            "documentation {dependency} requirement {:?} starts outside the Cargo.toml requirement {manifest_requirement:?}",
             document_dependency.version
         ));
     }
@@ -1353,6 +1349,8 @@ fn test_document_dependency_requirements_follow_manifest_lower_bounds() {
     let manifest_155_requirement = manifest_dependency_requirement(manifest_155, "tokio").unwrap();
     assert!(validate_dependency_requirement(&manifest_155_requirement, &dependency("1.54"), "tokio").is_err());
     assert!(validate_dependency_requirement("^0.9.1", &dependency("0.9"), "qubit-executor").is_err());
+    assert!(validate_dependency_requirement("^0.9", &dependency("0.9.1"), "qubit-executor").is_ok());
+    assert!(validate_dependency_requirement("^0.9", &dependency("0.10"), "qubit-executor").is_err());
     assert!(validate_dependency_requirement("^1.54", &dependency("not-semver"), "tokio").is_err());
     assert!(caret_lower_bound(">=1.54, <2", "tokio", "Cargo.toml").is_err());
 }

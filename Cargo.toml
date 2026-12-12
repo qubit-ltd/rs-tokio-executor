@@ -38,7 +38,7 @@ tokio = { version = "^1.54", features = ["rt", "sync"] }
 parking_lot = "^0.12"
 qubit-atomic = "^0.17"
 qubit-function = "^0.18"
-qubit-executor = { version = "^0.9" }
+qubit-executor = { version = "^0.9", path = "../rs-executor" }
 qubit-lock = { default-features = false, features = ["monitor", "parking-lot"], version = "^0.14" }
 
 [dev-dependencies]
@@ -47,3 +47,10 @@ toml = "^1.2"
 tokio = { version = "^1.54", features = ["macros", "rt-multi-thread", "time"] }
 
 [workspace]
+
+[workspace.metadata.rs-infra]
+verify-path-dependency-branches = true
+
+[workspace.metadata.rs-infra.path-dependencies."../rs-executor"]
+git = "https://github.com/qubit-ltd/rs-executor.git"
+branch = "dev-starfish"
