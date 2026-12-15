@@ -725,11 +725,10 @@ impl TokioExecutorService {
 mod handoff_tests {
     use std::num::NonZeroUsize;
     use std::sync::Arc;
-    use std::sync::atomic::AtomicUsize;
-    use std::sync::atomic::Ordering;
     use std::sync::mpsc;
     use std::time::Duration;
 
+    use qubit_atomic::Atomic;
     use qubit_executor::service::ExecutorService;
 
     use crate::TokioExecutorService;
@@ -760,13 +759,13 @@ mod handoff_tests {
         assert_eq!(report.cancelled, 1, "stop should find the registered task");
         assert_eq!(service.stats().queued + service.stats().running, 0);
 
-        let calls = Arc::new(AtomicUsize::new(0));
+        let calls = Arc::new(Atomic::<usize>::new(0));
         let calls_in_task = Arc::clone(&calls);
         let (dropped_tx, dropped_rx) = mpsc::channel();
         let probe = DropProbe(dropped_tx);
         let task = move || {
             let _probe = &probe;
-            calls_in_task.fetch_add(1, Ordering::SeqCst);
+            calls_in_task.seq_cst().fetch_inc();
         };
         if let Err(payload) = sender.send((task, guard)) {
             drop(payload);
@@ -776,7 +775,7 @@ mod handoff_tests {
         dropped_rx
             .recv_timeout(Duration::from_secs(2))
             .expect("handoff payload should eventually be dropped");
-        assert_eq!(calls.load(Ordering::SeqCst), 0, "stopped task must not run");
+        assert_eq!(calls.load_seq_cst(), 0, "stopped task must not run");
         assert_eq!(service.stats().queued + service.stats().running, 0);
         service.shutdown();
     }

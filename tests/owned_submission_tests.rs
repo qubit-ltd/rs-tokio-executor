@@ -8,11 +8,10 @@
 use std::io;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use qubit_atomic::Atomic;
 use qubit_executor::service::ExecutorService;
 use qubit_executor::service::SubmissionError;
 use qubit_function::Callable;
@@ -22,11 +21,11 @@ use qubit_tokio_executor::TokioIoExecutorService;
 
 struct ReleaseOnDrop(Option<mpsc::Sender<()>>);
 
-struct DropCounter(Arc<AtomicUsize>);
+struct DropCounter(Arc<Atomic<usize>>);
 
 impl Drop for DropCounter {
     fn drop(&mut self) {
-        self.0.fetch_add(1, Ordering::SeqCst);
+        self.0.seq_cst().fetch_inc();
     }
 }
 
@@ -50,10 +49,10 @@ fn test_shutdown_rejections_return_original_tasks_for_all_submission_apis() {
     let blocking = TokioExecutorService::new(runtime.handle().clone());
     blocking.shutdown();
 
-    let runnable_calls = Arc::new(AtomicUsize::new(0));
+    let runnable_calls = Arc::new(Atomic::<usize>::new(0));
     let runnable_calls_in_task = Arc::clone(&runnable_calls);
     let runnable = move || {
-        runnable_calls_in_task.fetch_add(1, Ordering::SeqCst);
+        runnable_calls_in_task.seq_cst().fetch_inc();
         Ok::<(), io::Error>(())
     };
     let rejected = blocking
@@ -62,12 +61,12 @@ fn test_shutdown_rejections_return_original_tasks_for_all_submission_apis() {
     assert!(matches!(rejected.reason(), SubmissionError::Shutdown));
     let (_, mut runnable) = rejected.into_parts();
     runnable.run().expect("recovered runnable should execute");
-    assert_eq!(runnable_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(runnable_calls.load_seq_cst(), 1);
 
-    let callable_calls = Arc::new(AtomicUsize::new(0));
+    let callable_calls = Arc::new(Atomic::<usize>::new(0));
     let callable_calls_in_task = Arc::clone(&callable_calls);
     let callable = move || {
-        callable_calls_in_task.fetch_add(1, Ordering::SeqCst);
+        callable_calls_in_task.seq_cst().fetch_inc();
         Ok::<usize, io::Error>(42)
     };
     let rejected = match blocking.try_submit_callable::<_, usize, io::Error>(callable) {
@@ -80,7 +79,7 @@ fn test_shutdown_rejections_return_original_tasks_for_all_submission_apis() {
         Callable::call(&mut callable).expect("recovered callable should execute"),
         42
     );
-    assert_eq!(callable_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(callable_calls.load_seq_cst(), 1);
 
     let tracked_callable = || Ok::<usize, io::Error>(7);
     let rejected = match blocking.try_submit_tracked_callable::<_, usize, io::Error>(tracked_callable) {
@@ -96,11 +95,11 @@ fn test_shutdown_rejections_return_original_tasks_for_all_submission_apis() {
 
     let io_service = TokioIoExecutorService::new(runtime.handle().clone());
     io_service.shutdown();
-    let future_calls = Arc::new(AtomicUsize::new(0));
+    let future_calls = Arc::new(Atomic::<usize>::new(0));
     let calls_in_future = Arc::clone(&future_calls);
     let future = async move {
         let _pin = std::marker::PhantomPinned;
-        calls_in_future.fetch_add(1, Ordering::SeqCst);
+        calls_in_future.seq_cst().fetch_inc();
         Ok::<usize, io::Error>(42)
     };
     let rejected = match io_service.try_spawn(future) {
@@ -110,7 +109,7 @@ fn test_shutdown_rejections_return_original_tasks_for_all_submission_apis() {
     assert!(matches!(rejected.reason(), SubmissionError::Shutdown));
     let (_, future) = rejected.into_parts();
     runtime.block_on(future).expect("recovered future should run");
-    assert_eq!(future_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(future_calls.load_seq_cst(), 1);
 }
 
 #[test]
@@ -156,13 +155,13 @@ fn test_saturated_callable_can_be_recovered_and_submitted_once() {
         .recv_timeout(Duration::from_secs(2))
         .expect("blocking callable should start");
 
-    let calls = Arc::new(AtomicUsize::new(0));
+    let calls = Arc::new(Atomic::<usize>::new(0));
     let calls_in_callable = Arc::clone(&calls);
-    let drops = Arc::new(AtomicUsize::new(0));
+    let drops = Arc::new(Atomic::<usize>::new(0));
     let drop_probe = DropCounter(Arc::clone(&drops));
     let callable = move || {
         let _drop_probe = &drop_probe;
-        calls_in_callable.fetch_add(1, Ordering::SeqCst);
+        calls_in_callable.seq_cst().fetch_inc();
         Ok::<usize, io::Error>(42)
     };
     let rejected = match service.try_submit_callable::<_, usize, io::Error>(callable) {
@@ -171,8 +170,8 @@ fn test_saturated_callable_can_be_recovered_and_submitted_once() {
     };
     assert!(matches!(rejected.reason(), SubmissionError::Saturated));
     let (_, callable) = rejected.into_parts();
-    assert_eq!(calls.load(Ordering::SeqCst), 0);
-    assert_eq!(drops.load(Ordering::SeqCst), 0, "rejection must retain captures");
+    assert_eq!(calls.load_seq_cst(), 0);
+    assert_eq!(drops.load_seq_cst(), 0, "rejection must retain captures");
 
     let mut changes = service.capacity_changes();
     release.release();
@@ -187,8 +186,8 @@ fn test_saturated_callable_can_be_recovered_and_submitted_once() {
         .try_submit_callable::<_, usize, io::Error>(callable)
         .expect("recovered callable should be accepted");
     assert_eq!(result.get().expect("recovered callable should finish"), 42);
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
-    assert_eq!(drops.load(Ordering::SeqCst), 1, "accepted callable should drop once");
+    assert_eq!(calls.load_seq_cst(), 1);
+    assert_eq!(drops.load_seq_cst(), 1, "accepted callable should drop once");
     service.shutdown();
     assert!(service.wait_termination_timeout(Duration::from_secs(2)));
 }
@@ -215,13 +214,13 @@ fn test_saturated_runnable_and_tracked_callable_can_be_recovered() {
         .expect("blocking callable should start");
 
     let mut changes = service.capacity_changes();
-    let runnable_calls = Arc::new(AtomicUsize::new(0));
+    let runnable_calls = Arc::new(Atomic::<usize>::new(0));
     let runnable_calls_in_task = Arc::clone(&runnable_calls);
-    let runnable_drops = Arc::new(AtomicUsize::new(0));
+    let runnable_drops = Arc::new(Atomic::<usize>::new(0));
     let runnable_probe = DropCounter(Arc::clone(&runnable_drops));
     let runnable = move || {
         let _probe = &runnable_probe;
-        runnable_calls_in_task.fetch_add(1, Ordering::SeqCst);
+        runnable_calls_in_task.seq_cst().fetch_inc();
         Ok::<(), io::Error>(())
     };
     let rejected = service
@@ -229,16 +228,16 @@ fn test_saturated_runnable_and_tracked_callable_can_be_recovered() {
         .expect_err("full capacity should reject the runnable");
     assert!(matches!(rejected.reason(), SubmissionError::Saturated));
     let (_, runnable) = rejected.into_parts();
-    assert_eq!(runnable_calls.load(Ordering::SeqCst), 0);
-    assert_eq!(runnable_drops.load(Ordering::SeqCst), 0);
+    assert_eq!(runnable_calls.load_seq_cst(), 0);
+    assert_eq!(runnable_drops.load_seq_cst(), 0);
 
-    let tracked_calls = Arc::new(AtomicUsize::new(0));
+    let tracked_calls = Arc::new(Atomic::<usize>::new(0));
     let tracked_calls_in_task = Arc::clone(&tracked_calls);
-    let tracked_drops = Arc::new(AtomicUsize::new(0));
+    let tracked_drops = Arc::new(Atomic::<usize>::new(0));
     let tracked_probe = DropCounter(Arc::clone(&tracked_drops));
     let tracked = move || {
         let _probe = &tracked_probe;
-        tracked_calls_in_task.fetch_add(1, Ordering::SeqCst);
+        tracked_calls_in_task.seq_cst().fetch_inc();
         Ok::<usize, io::Error>(42)
     };
     let rejected = match service.try_submit_tracked_callable::<_, usize, io::Error>(tracked) {
@@ -247,8 +246,8 @@ fn test_saturated_runnable_and_tracked_callable_can_be_recovered() {
     };
     assert!(matches!(rejected.reason(), SubmissionError::Saturated));
     let (_, tracked) = rejected.into_parts();
-    assert_eq!(tracked_calls.load(Ordering::SeqCst), 0);
-    assert_eq!(tracked_drops.load(Ordering::SeqCst), 0);
+    assert_eq!(tracked_calls.load_seq_cst(), 0);
+    assert_eq!(tracked_drops.load_seq_cst(), 0);
 
     release.release();
     assert_eq!(blocker.get().expect("blocker should finish"), ());
@@ -268,15 +267,15 @@ fn test_saturated_runnable_and_tracked_callable_can_be_recovered() {
             .expect("runnable completion should change capacity")
             .expect("capacity watcher should remain open");
     });
-    assert_eq!(runnable_calls.load(Ordering::SeqCst), 1);
-    assert_eq!(runnable_drops.load(Ordering::SeqCst), 1);
+    assert_eq!(runnable_calls.load_seq_cst(), 1);
+    assert_eq!(runnable_drops.load_seq_cst(), 1);
 
     let tracked = service
         .try_submit_tracked_callable::<_, usize, io::Error>(tracked)
         .expect("recovered tracked callable should be accepted");
     assert_eq!(tracked.get().expect("tracked callable should finish"), 42);
-    assert_eq!(tracked_calls.load(Ordering::SeqCst), 1);
-    assert_eq!(tracked_drops.load(Ordering::SeqCst), 1);
+    assert_eq!(tracked_calls.load_seq_cst(), 1);
+    assert_eq!(tracked_drops.load_seq_cst(), 1);
     service.shutdown();
     assert!(service.wait_termination_timeout(Duration::from_secs(2)));
 }
@@ -294,14 +293,14 @@ fn test_saturated_non_unpin_future_can_be_recovered_and_submitted_once() {
     let blocker = service
         .spawn(std::future::pending::<Result<(), io::Error>>())
         .expect("first future should be accepted");
-    let calls = Arc::new(AtomicUsize::new(0));
+    let calls = Arc::new(Atomic::<usize>::new(0));
     let calls_in_future = Arc::clone(&calls);
-    let drops = Arc::new(AtomicUsize::new(0));
+    let drops = Arc::new(Atomic::<usize>::new(0));
     let drop_probe = DropCounter(Arc::clone(&drops));
     let future = async move {
         let _drop_probe = &drop_probe;
         let _pin = std::marker::PhantomPinned;
-        calls_in_future.fetch_add(1, Ordering::SeqCst);
+        calls_in_future.seq_cst().fetch_inc();
         Ok::<usize, io::Error>(42)
     };
     let rejected = match service.try_spawn(future) {
@@ -310,8 +309,8 @@ fn test_saturated_non_unpin_future_can_be_recovered_and_submitted_once() {
     };
     assert!(matches!(rejected.reason(), SubmissionError::Saturated));
     let (_, future) = rejected.into_parts();
-    assert_eq!(calls.load(Ordering::SeqCst), 0);
-    assert_eq!(drops.load(Ordering::SeqCst), 0, "rejection must retain captures");
+    assert_eq!(calls.load_seq_cst(), 0);
+    assert_eq!(drops.load_seq_cst(), 0, "rejection must retain captures");
 
     runtime.block_on(async {
         let _ = blocker.cancel();
@@ -319,8 +318,8 @@ fn test_saturated_non_unpin_future_can_be_recovered_and_submitted_once() {
     });
     let result = service.try_spawn(future).expect("recovered future should be accepted");
     assert_eq!(runtime.block_on(result).expect("future should finish"), 42);
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
-    assert_eq!(drops.load(Ordering::SeqCst), 1, "accepted future should drop once");
+    assert_eq!(calls.load_seq_cst(), 1);
+    assert_eq!(drops.load_seq_cst(), 1, "accepted future should drop once");
     service.shutdown();
     runtime.block_on(service.await_termination());
 }
@@ -378,11 +377,11 @@ fn test_tracked_callable_try_submission_can_cancel_queued_work() {
         .recv_timeout(Duration::from_secs(2))
         .expect("blocking callable should start");
 
-    let calls = Arc::new(AtomicUsize::new(0));
+    let calls = Arc::new(Atomic::<usize>::new(0));
     let calls_in_callable = Arc::clone(&calls);
     let tracked = service
         .try_submit_tracked_callable::<_, usize, io::Error>(move || {
-            calls_in_callable.fetch_add(1, Ordering::SeqCst);
+            calls_in_callable.seq_cst().fetch_inc();
             Ok(42)
         })
         .expect("tracked callable should be accepted");
@@ -391,7 +390,7 @@ fn test_tracked_callable_try_submission_can_cancel_queued_work() {
         tracked.get(),
         Err(qubit_executor::TaskExecutionError::Cancelled)
     ));
-    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(calls.load_seq_cst(), 0);
 
     release.release();
     assert_eq!(blocker.get().expect("blocker should finish"), ());

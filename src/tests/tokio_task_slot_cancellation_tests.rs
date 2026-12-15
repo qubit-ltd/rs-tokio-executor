@@ -6,9 +6,7 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 use std::io;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
-
+use qubit_atomic::Atomic;
 use qubit_executor::TaskExecutionError;
 use qubit_executor::task::spi::TaskEndpointPair;
 use qubit_executor::task::spi::TaskRunner;
@@ -39,15 +37,15 @@ fn test_cancel_unstarted_task_slot_if_queued_keeps_running_slot() {
 
     assert!(!cancelled);
     let slot = take_task_slot(&slot).expect("running task should keep its slot");
-    let ran = AtomicBool::new(false);
+    let ran = Atomic::new(false);
     assert!(
         TaskRunner::new(|| {
-            ran.store(true, Ordering::Release);
+            ran.store(true);
             Ok::<usize, io::Error>(42)
         })
         .run(slot)
     );
-    assert!(ran.load(Ordering::Acquire));
+    assert!(ran.load());
     assert_eq!(handle.get().expect("running task should finish"), 42);
 }
 

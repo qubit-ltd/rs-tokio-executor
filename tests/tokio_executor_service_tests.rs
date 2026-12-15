@@ -8,8 +8,7 @@
 use std::io;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
+use qubit_atomic::Atomic;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -88,12 +87,12 @@ fn test_tokio_executor_service_submit_with_explicit_runtime_handle() {
 #[tokio::test]
 async fn test_tokio_executor_service_submit_runs_detached_task() {
     let service = TokioExecutorService::new(tokio::runtime::Handle::current());
-    let completed = Arc::new(AtomicBool::new(false));
+    let completed = Arc::new(Atomic::new(false));
     let completed_for_task = Arc::clone(&completed);
 
     service
         .submit(move || {
-            completed_for_task.store(true, Ordering::Release);
+            completed_for_task.store(true);
             Ok::<(), std::io::Error>(())
         })
         .expect("service should accept runnable");
@@ -101,7 +100,7 @@ async fn test_tokio_executor_service_submit_runs_detached_task() {
     service.shutdown();
     service.wait_termination();
 
-    assert!(completed.load(Ordering::Acquire));
+    assert!(completed.load());
     assert_eq!(service.lifecycle(), ExecutorServiceLifecycle::Terminated);
     assert!(service.is_not_running());
     assert!(service.is_terminated());

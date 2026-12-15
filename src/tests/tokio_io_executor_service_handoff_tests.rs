@@ -10,12 +10,11 @@ use std::process::Child;
 use std::process::Command;
 use std::process::ExitStatus;
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
 use std::time::Instant;
 
+use qubit_atomic::Atomic;
 use qubit_executor::TaskExecutionError;
 
 use crate::TokioIoExecutorService;
@@ -85,11 +84,11 @@ fn assert_child_exited(outcome: ChildOutcome, mode: &str) -> ExitStatus {
     }
 }
 
-struct DropProbe(Arc<AtomicUsize>);
+struct DropProbe(Arc<Atomic<usize>>);
 
 impl Drop for DropProbe {
     fn drop(&mut self) {
-        self.0.fetch_add(1, Ordering::SeqCst);
+        self.0.seq_cst().fetch_inc();
     }
 }
 
@@ -147,7 +146,7 @@ fn run_handoff_scenario() {
         runtime.handle().clone(),
         std::num::NonZeroUsize::new(1).expect("capacity should be nonzero"),
     );
-    let drops = Arc::new(AtomicUsize::new(0));
+    let drops = Arc::new(Atomic::<usize>::new(0));
     let drops_in_future = Arc::clone(&drops);
     let probe = DropProbe(drops_in_future);
     let future = async move {
@@ -166,7 +165,7 @@ fn run_handoff_scenario() {
     eprintln!("stage=stopped");
     assert_eq!(report.cancelled, 1, "stop should find the registered task");
     assert_eq!(service.stats().accepted_unfinished, 1);
-    assert_eq!(drops.load(Ordering::SeqCst), 0);
+    assert_eq!(drops.load_seq_cst(), 0);
 
     let handle = pending.deliver();
     eprintln!("stage=delivered");
@@ -177,7 +176,7 @@ fn run_handoff_scenario() {
         matches!(result, Ok(Err(TaskExecutionError::Cancelled))),
         "handoff result should become Cancelled within 2 seconds"
     );
-    assert_eq!(drops.load(Ordering::SeqCst), 1);
+    assert_eq!(drops.load_seq_cst(), 1);
     assert_eq!(service.stats().accepted_unfinished, 0);
     eprintln!("stage=termination_wait_before");
     let termination =

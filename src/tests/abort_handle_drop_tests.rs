@@ -11,8 +11,6 @@ use std::pin::Pin;
 use std::process::Command;
 use std::process::Stdio;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
 use std::task::Wake;
@@ -21,6 +19,7 @@ use std::thread;
 use std::time::Duration;
 use std::time::Instant;
 
+use qubit_atomic::Atomic;
 use qubit_executor::TaskExecutionError;
 use qubit_executor::task::spi::TaskEndpointPair;
 use qubit_executor::task::spi::TaskSlot;
@@ -38,9 +37,9 @@ type TestTaskSlot = TaskSlot<(), std::io::Error>;
 
 struct ReenterAbortMap {
     state: Arc<TokioExecutorServiceState>,
-    invoked: Arc<AtomicBool>,
-    entered: Arc<AtomicBool>,
-    returned: Arc<AtomicBool>,
+    invoked: Arc<Atomic<bool>>,
+    entered: Arc<Atomic<bool>>,
+    returned: Arc<Atomic<bool>>,
 }
 
 impl Wake for ReenterAbortMap {
@@ -49,11 +48,11 @@ impl Wake for ReenterAbortMap {
     }
 
     fn wake_by_ref(self: &Arc<Self>) {
-        if !self.invoked.swap(true, Ordering::SeqCst) {
-            self.entered.store(true, Ordering::SeqCst);
+        if !self.invoked.seq_cst().swap(true) {
+            self.entered.store_seq_cst(true);
             // This is the abort_handles lock acquisition performed by stop().
             self.state.abort_tracked_tasks();
-            self.returned.store(true, Ordering::SeqCst);
+            self.returned.store_seq_cst(true);
         }
     }
 }
@@ -83,9 +82,9 @@ fn test_remove_abort_handle_reentrant_drop_child() {
     slot.accept();
     let slot = share_task_slot(slot);
 
-    let invoked = Arc::new(AtomicBool::new(false));
-    let entered = Arc::new(AtomicBool::new(false));
-    let returned = Arc::new(AtomicBool::new(false));
+    let invoked = Arc::new(Atomic::new(false));
+    let entered = Arc::new(Atomic::new(false));
+    let returned = Arc::new(Atomic::new(false));
     let waker = Waker::from(Arc::new(ReenterAbortMap {
         state: Arc::clone(&state),
         invoked: Arc::clone(&invoked),
@@ -109,13 +108,13 @@ fn test_remove_abort_handle_reentrant_drop_child() {
     eprintln!("stage=remove_abort_handle");
     state.remove_abort_handle(&marker);
 
-    assert!(invoked.load(Ordering::SeqCst), "result Waker should run");
+    assert!(invoked.load_seq_cst(), "result Waker should run");
     assert!(
-        entered.load(Ordering::SeqCst),
+        entered.load_seq_cst(),
         "Waker should enter stop-equivalent map path"
     );
     assert!(
-        returned.load(Ordering::SeqCst),
+        returned.load_seq_cst(),
         "reentrant abort map operation should return"
     );
     assert!(matches!(

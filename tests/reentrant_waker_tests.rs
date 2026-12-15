@@ -14,8 +14,6 @@ use std::process::Command;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
 use std::task::Wake;
@@ -24,6 +22,7 @@ use std::thread;
 use std::time::Duration;
 use std::time::Instant;
 
+use qubit_atomic::Atomic;
 use qubit_executor::TaskExecutionError;
 use qubit_executor::TryGet;
 use qubit_executor::service::ExecutorService;
@@ -38,7 +37,7 @@ const CLOSED_RUNTIME_CHILD: &str = "QUBIT_CLOSED_RUNTIME_CAPACITY_CHILD";
 const QUEUED_STOP_CHILD: &str = "QUBIT_QUEUED_STOP_CHILD";
 
 struct ReentrantWake {
-    invoked: Arc<AtomicBool>,
+    invoked: Arc<Atomic<bool>>,
     reenter: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -48,7 +47,7 @@ impl Wake for ReentrantWake {
     }
 
     fn wake_by_ref(self: &Arc<Self>) {
-        if !self.invoked.swap(true, Ordering::SeqCst) {
+        if !self.invoked.seq_cst().swap(true) {
             (self.reenter)();
         }
     }
@@ -92,7 +91,7 @@ fn test_reentrant_waker_child() {
         .build()
         .expect("runtime should build");
     runtime.block_on(async {
-        let invoked = Arc::new(AtomicBool::new(false));
+        let invoked = Arc::new(Atomic::new(false));
         match kind.as_str() {
             "blocking" if path == "capacity" => run_blocking_case(&runtime, outer, reentry, Arc::clone(&invoked)).await,
             "io" if path == "capacity" => run_io_case(&runtime, outer, reentry, Arc::clone(&invoked)).await,
@@ -104,7 +103,7 @@ fn test_reentrant_waker_child() {
             }
             _ => panic!("unknown service kind: {kind}"),
         }
-        assert!(invoked.load(Ordering::SeqCst), "registered Waker should run");
+        assert!(invoked.load_seq_cst(), "registered Waker should run");
     });
 }
 
@@ -120,7 +119,7 @@ async fn run_blocking_case(
     runtime: &tokio::runtime::Runtime,
     outer: CloseAction,
     reentry: Reentry,
-    invoked: Arc<AtomicBool>,
+    invoked: Arc<Atomic<bool>>,
 ) {
     let service = TokioExecutorService::with_task_capacity(runtime.handle().clone(), NonZeroUsize::new(1).unwrap());
     let (started_tx, started_rx) = std::sync::mpsc::channel();
@@ -156,7 +155,7 @@ async fn run_io_case(
     runtime: &tokio::runtime::Runtime,
     outer: CloseAction,
     reentry: Reentry,
-    invoked: Arc<AtomicBool>,
+    invoked: Arc<Atomic<bool>>,
 ) {
     let service = TokioIoExecutorService::with_task_capacity(runtime.handle().clone(), NonZeroUsize::new(1).unwrap());
     let blocker = service
@@ -182,7 +181,7 @@ async fn run_blocking_termination_case(
     runtime: &tokio::runtime::Runtime,
     outer: CloseAction,
     reentry: Reentry,
-    invoked: Arc<AtomicBool>,
+    invoked: Arc<Atomic<bool>>,
 ) {
     let service = TokioExecutorService::with_task_capacity(runtime.handle().clone(), NonZeroUsize::new(1).unwrap());
     let reentrant_service = service.clone();
@@ -204,7 +203,7 @@ async fn run_io_termination_case(
     runtime: &tokio::runtime::Runtime,
     outer: CloseAction,
     reentry: Reentry,
-    invoked: Arc<AtomicBool>,
+    invoked: Arc<Atomic<bool>>,
 ) {
     let service = TokioIoExecutorService::with_task_capacity(runtime.handle().clone(), NonZeroUsize::new(1).unwrap());
     let reentrant_service = service.clone();
@@ -325,7 +324,7 @@ fn result_observation_waker<H, R, E>(
     lifecycle: Arc<dyn Fn() -> String + Send + Sync>,
     handle: Arc<Mutex<Option<H>>>,
     observations: Arc<Mutex<Vec<(&'static str, StopNotificationObservation)>>>,
-    invoked: Arc<AtomicBool>,
+    invoked: Arc<Atomic<bool>>,
 ) -> Waker
 where
     H: TaskResultHandle<R, E> + Send + 'static,
@@ -362,7 +361,7 @@ async fn finish_queued_stop_case<H, R, E>(
     external_worker: tokio::task::JoinHandle<()>,
     release_worker: ReleaseBlockingWorker,
     handle: H,
-    user_called: Arc<AtomicBool>,
+    user_called: Arc<Atomic<bool>>,
     tracked: bool,
 ) where
     H: TaskResultHandle<R, E> + Send + 'static,
@@ -379,14 +378,14 @@ async fn finish_queued_stop_case<H, R, E>(
         Arc::clone(&lifecycle),
         Arc::clone(&handle),
         Arc::clone(&observations),
-        Arc::new(AtomicBool::new(false)),
+        Arc::new(Atomic::new(false)),
     );
     let termination_waker = result_observation_waker(
         "termination",
         lifecycle,
         Arc::clone(&handle),
         Arc::clone(&observations),
-        Arc::new(AtomicBool::new(false)),
+        Arc::new(Atomic::new(false)),
     );
     let mut capacity = service.capacity_changes();
     let mut changed = Box::pin(capacity.changed());
@@ -438,7 +437,7 @@ async fn finish_queued_stop_case<H, R, E>(
             "a callback that consumed the result handle must observe cancellation"
         );
     }
-    assert!(!user_called.load(Ordering::SeqCst), "queued user callable must not run");
+    assert!(!user_called.load_seq_cst(), "queued user callable must not run");
     assert_eq!(service.stats().queued, 0);
     assert_eq!(service.stats().running, 0);
     assert!(service.is_terminated());
@@ -474,12 +473,12 @@ fn test_queued_blocking_stop_child() {
             runtime.handle().clone(),
             NonZeroUsize::new(1).expect("capacity should be nonzero"),
         );
-        let user_called = Arc::new(AtomicBool::new(false));
+        let user_called = Arc::new(Atomic::new(false));
         let called_by_callable = Arc::clone(&user_called);
         if tracked {
             let tracked_handle = service
                 .submit_tracked_callable(move || {
-                    called_by_callable.store(true, Ordering::SeqCst);
+                    called_by_callable.store_seq_cst(true);
                     Ok::<(), io::Error>(())
                 })
                 .expect("tracked callable should be accepted into queue");
@@ -495,7 +494,7 @@ fn test_queued_blocking_stop_child() {
         } else {
             let ordinary_handle = service
                 .submit_callable(move || {
-                    called_by_callable.store(true, Ordering::SeqCst);
+                    called_by_callable.store_seq_cst(true);
                     Ok::<(), io::Error>(())
                 })
                 .expect("ordinary callable should be accepted into queue");
@@ -565,7 +564,7 @@ fn test_closed_runtime_capacity_waker_child() {
     drop(runtime);
 
     let mut changes = service.capacity_changes();
-    let invoked = Arc::new(AtomicBool::new(false));
+    let invoked = Arc::new(Atomic::new(false));
     let reentrant_service = service.clone();
     let waker = Waker::from(Arc::new(ReentrantWake {
         invoked: Arc::clone(&invoked),
@@ -587,13 +586,13 @@ fn test_closed_runtime_capacity_waker_child() {
         Poll::Pending
     ));
 
-    let invoked_task = Arc::new(AtomicBool::new(false));
+    let invoked_task = Arc::new(Atomic::new(false));
     let invoked_in_task = Arc::clone(&invoked_task);
     match submission.as_str() {
         "runnable" => {
             service
                 .try_submit::<_, io::Error>(move || {
-                    invoked_in_task.store(true, Ordering::SeqCst);
+                    invoked_in_task.store_seq_cst(true);
                     Ok(())
                 })
                 .expect("runnable should be accepted");
@@ -601,7 +600,7 @@ fn test_closed_runtime_capacity_waker_child() {
         "callable" => {
             let handle = service
                 .try_submit_callable(move || {
-                    invoked_in_task.store(true, Ordering::SeqCst);
+                    invoked_in_task.store_seq_cst(true);
                     Ok::<(), io::Error>(())
                 })
                 .expect("callable should be accepted");
@@ -610,7 +609,7 @@ fn test_closed_runtime_capacity_waker_child() {
         "tracked" => {
             let handle = service
                 .try_submit_tracked_callable(move || {
-                    invoked_in_task.store(true, Ordering::SeqCst);
+                    invoked_in_task.store_seq_cst(true);
                     Ok::<(), io::Error>(())
                 })
                 .expect("tracked callable should be accepted");
@@ -619,9 +618,9 @@ fn test_closed_runtime_capacity_waker_child() {
         _ => panic!("unknown submission kind: {submission}"),
     }
 
-    assert!(invoked.load(Ordering::SeqCst), "capacity watcher should be woken");
+    assert!(invoked.load_seq_cst(), "capacity watcher should be woken");
     assert!(
-        !invoked_task.load(Ordering::SeqCst),
+        !invoked_task.load_seq_cst(),
         "closed runtime must not run accepted work"
     );
     assert_eq!(service.stats().queued + service.stats().running, 0);

@@ -7,8 +7,7 @@
 // =============================================================================
 use std::io;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
+use qubit_atomic::Atomic;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -55,11 +54,11 @@ fn test_tokio_task_handle_cancel_aborts_queued_blocking_task() {
             .expect("blocking slot should be occupied");
 
         let service = TokioExecutorService::new(tokio::runtime::Handle::current());
-        let ran = Arc::new(AtomicBool::new(false));
+        let ran = Arc::new(Atomic::new(false));
         let ran_for_task = Arc::clone(&ran);
         let handle = service
             .submit_tracked(move || {
-                ran_for_task.store(true, Ordering::Release);
+                ran_for_task.store(true);
                 Ok::<(), io::Error>(())
             })
             .expect("service should accept queued task");
@@ -85,7 +84,7 @@ fn test_tokio_task_handle_cancel_aborts_queued_blocking_task() {
         }
 
         waiter.join().expect("termination waiter should finish");
-        assert!(!ran.load(Ordering::Acquire));
+        assert!(!ran.load());
         assert!(service.is_terminated());
         release_tx
             .send(())
@@ -155,14 +154,14 @@ fn test_tokio_task_handle_cancel_allows_termination_before_queued_closure_runs()
             .expect("blocking slot should be occupied");
 
         let service = TokioExecutorService::new(tokio::runtime::Handle::current());
-        let ran = Arc::new(AtomicBool::new(false));
+        let ran = Arc::new(Atomic::new(false));
         let ran_for_task = Arc::clone(&ran);
         let (dropped_tx, dropped_rx) = mpsc::channel();
         let probe = DropProbe::new(dropped_tx);
         let handle = service
             .submit_tracked(move || {
                 let _probe = &probe;
-                ran_for_task.store(true, Ordering::Release);
+                ran_for_task.store(true);
                 Ok::<(), io::Error>(())
             })
             .expect("service should accept queued task");
@@ -171,7 +170,7 @@ fn test_tokio_task_handle_cancel_allows_termination_before_queued_closure_runs()
         service.shutdown();
         let termination_result = service.wait_termination_timeout(Duration::from_secs(5));
         let terminated_before_release = service.is_terminated();
-        let ran_before_release = ran.load(Ordering::Acquire);
+        let ran_before_release = ran.load();
         release_tx
             .send(())
             .expect("blocking task should receive release signal");
@@ -179,7 +178,7 @@ fn test_tokio_task_handle_cancel_allows_termination_before_queued_closure_runs()
         assert!(termination_result);
         assert!(terminated_before_release);
         assert!(!ran_before_release);
-        assert!(!ran.load(Ordering::Acquire));
+        assert!(!ran.load());
         dropped_rx
             .recv_timeout(Duration::from_secs(1))
             .expect("cancelled queued closure should be dropped after Tokio drains it");
