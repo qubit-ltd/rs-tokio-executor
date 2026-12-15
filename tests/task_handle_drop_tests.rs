@@ -10,6 +10,8 @@ use std::num::NonZeroUsize;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use qubit_atomic::Atomic;
+
 use qubit_executor::CancelResult;
 use qubit_executor::TaskExecutionError;
 use qubit_executor::service::ExecutorService;
@@ -91,14 +93,14 @@ async fn test_dropping_io_handle_detaches_future_until_it_completes() {
     let service = TokioIoExecutorService::with_task_capacity(tokio::runtime::Handle::current(), capacity);
     let (started_tx, started_rx) = tokio::sync::oneshot::channel();
     let (release_tx, release_rx) = tokio::sync::oneshot::channel();
-    let completed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let completed = std::sync::Arc::new(Atomic::new(false));
     let completed_by_task = std::sync::Arc::clone(&completed);
 
     let handle = service
         .spawn(async move {
             let _ = started_tx.send(());
             let _ = release_rx.await;
-            completed_by_task.store(true, std::sync::atomic::Ordering::Release);
+            completed_by_task.store(true);
             Ok::<(), io::Error>(())
         })
         .expect("first future should be accepted");
@@ -121,7 +123,7 @@ async fn test_dropping_io_handle_detaches_future_until_it_completes() {
     })
     .await
     .expect("future completion should release capacity");
-    assert!(completed.load(std::sync::atomic::Ordering::Acquire));
+    assert!(completed.load());
     let next = service
         .spawn(async { Ok::<(), io::Error>(()) })
         .expect("capacity should be available again");

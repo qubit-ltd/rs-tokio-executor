@@ -11,8 +11,7 @@ use std::future::IntoFuture;
 use std::io;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
+use qubit_atomic::Atomic;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -69,18 +68,18 @@ fn test_generic_cancellation_releases_queued_blocking_task_capacity() {
             .expect("blocking worker should start")
             .expect("start signal should be sent");
 
-        let ran = Arc::new(AtomicBool::new(false));
+        let ran = Arc::new(Atomic::new(false));
         let ran_by_task = Arc::clone(&ran);
         let task = service
             .submit_tracked_callable(move || {
-                ran_by_task.store(true, Ordering::SeqCst);
+                ran_by_task.store_seq_cst(true);
                 Ok::<usize, io::Error>(7)
             })
             .expect("service should accept queued task");
 
         cancel_after_timeout(task).await;
 
-        assert!(!ran.load(Ordering::SeqCst));
+        assert!(!ran.load_seq_cst());
         assert_eq!(service.stats().queued, 0);
         let replacement = service
             .submit_tracked_callable(|| Ok::<usize, io::Error>(42))

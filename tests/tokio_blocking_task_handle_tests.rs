@@ -10,8 +10,7 @@
 use std::io;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
+use qubit_atomic::Atomic;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -67,11 +66,11 @@ fn test_cancellation_handle_cancels_queued_task_after_into_future_and_releases_c
             .recv_timeout(Duration::from_secs(2))
             .expect("blocking worker should start");
 
-        let ran = Arc::new(AtomicBool::new(false));
+        let ran = Arc::new(Atomic::new(false));
         let ran_by_task = Arc::clone(&ran);
         let task = service
             .submit_tracked_callable(move || {
-                ran_by_task.store(true, Ordering::SeqCst);
+                ran_by_task.store_seq_cst(true);
                 Ok::<usize, io::Error>(7)
             })
             .expect("service should accept queued task");
@@ -87,7 +86,7 @@ fn test_cancellation_handle_cancels_queued_task_after_into_future_and_releases_c
                 .expect("cancelled result should arrive"),
             Err(TaskExecutionError::Cancelled)
         ));
-        assert!(!ran.load(Ordering::SeqCst));
+        assert!(!ran.load_seq_cst());
         assert_eq!(service.stats().queued, 0);
 
         let replacement = service
