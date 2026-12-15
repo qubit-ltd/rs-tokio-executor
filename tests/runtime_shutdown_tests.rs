@@ -9,13 +9,12 @@ use std::io;
 use std::process::Command;
 use std::process::Stdio;
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 use std::time::Instant;
 
+use qubit_atomic::Atomic;
 use qubit_executor::TaskExecutionError;
 use qubit_executor::executor::Executor;
 use qubit_executor::service::ExecutorService;
@@ -53,7 +52,7 @@ impl Drop for ReentrantDrop {
     }
 }
 
-struct BlockingReentrantDrop(TokioExecutorService, ReentrantAction, Arc<AtomicUsize>);
+struct BlockingReentrantDrop(TokioExecutorService, ReentrantAction, Arc<Atomic<usize>>);
 
 impl Drop for BlockingReentrantDrop {
     fn drop(&mut self) {
@@ -66,7 +65,7 @@ impl Drop for BlockingReentrantDrop {
                 let _ = self.0.submit_callable(|| Ok::<(), io::Error>(()));
             }
         }
-        self.2.fetch_add(1, Ordering::SeqCst);
+        self.2.seq_cst().fetch_inc();
     }
 }
 
@@ -142,7 +141,7 @@ fn test_blocking_submission_after_runtime_shutdown_child() {
     };
     let runtime = tokio::runtime::Runtime::new().expect("runtime should build");
     let service = TokioExecutorService::new(runtime.handle().clone());
-    let drops = Arc::new(AtomicUsize::new(0));
+    let drops = Arc::new(Atomic::<usize>::new(0));
     let drop_service = service.clone();
     let drop_count = Arc::clone(&drops);
     runtime.shutdown_background();
@@ -152,7 +151,7 @@ fn test_blocking_submission_after_runtime_shutdown_child() {
         Ok::<(), io::Error>(())
     });
     assert!(result.is_ok(), "closed-runtime submission remains accepted");
-    assert_eq!(drops.load(Ordering::SeqCst), 1, "callable should drop once");
+    assert_eq!(drops.load_seq_cst(), 1, "callable should drop once");
 }
 
 #[test]
@@ -491,12 +490,12 @@ fn test_tokio_executor_submission_after_runtime_shutdown_returns_dropped_result(
     let runtime = tokio::runtime::Runtime::new().expect("runtime should build");
     let executor = TokioExecutor::new(runtime.handle().clone());
     runtime.shutdown_background();
-    let ran = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let ran = std::sync::Arc::new(Atomic::new(false));
     let ran_by_task = std::sync::Arc::clone(&ran);
 
     let task = executor
         .call(move || {
-            ran_by_task.store(true, std::sync::atomic::Ordering::Release);
+            ran_by_task.store(true);
             Ok::<usize, io::Error>(9)
         })
         .expect("TokioExecutor does not report runtime shutdown as submission error");
@@ -506,5 +505,5 @@ fn test_tokio_executor_submission_after_runtime_shutdown_returns_dropped_result(
         result.expect("accepted task handle should resolve"),
         Err(TaskExecutionError::Dropped)
     ));
-    assert!(!ran.load(std::sync::atomic::Ordering::Acquire));
+    assert!(!ran.load());
 }

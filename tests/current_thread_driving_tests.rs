@@ -9,12 +9,11 @@ use std::io;
 use std::process::Command;
 use std::process::Stdio;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
 use std::time::Instant;
 
+use qubit_atomic::Atomic;
 use qubit_executor::executor::Executor;
 use qubit_executor::service::ExecutorService;
 use qubit_tokio_executor::TokioExecutor;
@@ -35,17 +34,17 @@ fn test_bound_current_thread_runtime_drives_submitted_future_child() {
         .build()
         .expect("runtime should build");
     let service = TokioIoExecutorService::new(runtime.handle().clone());
-    let polled = Arc::new(AtomicBool::new(false));
+    let polled = Arc::new(Atomic::new(false));
     let polled_by_future = Arc::clone(&polled);
     let handle = service
         .spawn(async move {
-            polled_by_future.store(true, Ordering::SeqCst);
+            polled_by_future.store_seq_cst(true);
             Ok::<usize, io::Error>(42)
         })
         .expect("service should accept the future");
 
     assert!(
-        !polled.load(Ordering::SeqCst),
+        !polled.load_seq_cst(),
         "spawn must not drive a current-thread runtime"
     );
     let result = runtime
@@ -53,7 +52,7 @@ fn test_bound_current_thread_runtime_drives_submitted_future_child() {
         .expect("future should finish when runtime is driven");
     assert_eq!(result, 42);
     assert!(
-        polled.load(Ordering::SeqCst),
+        polled.load_seq_cst(),
         "future should have been polled by block_on"
     );
     service.shutdown();

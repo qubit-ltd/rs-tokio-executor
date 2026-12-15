@@ -13,13 +13,13 @@ use std::process::Child;
 use std::process::Command;
 use std::process::ExitStatus;
 use std::process::Stdio;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
 use std::time::Instant;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
+
+use qubit_atomic::Atomic;
 
 const DOCUMENTS: [&str; 4] = [
     "README.md",
@@ -28,7 +28,7 @@ const DOCUMENTS: [&str; 4] = [
     "doc/user_guide.zh_CN.md",
 ];
 
-static TEMP_ID: AtomicUsize = AtomicUsize::new(0);
+static TEMP_ID: Atomic<usize> = Atomic::<usize>::const_new(0);
 const CHILD_MODE: &str = "QUBIT_DOC_EXAMPLE_WATCHDOG_CHILD";
 const RUN_TIMEOUT: Duration = Duration::from_secs(30);
 const DEFAULT_BUILD_TIMEOUT: Duration = Duration::from_secs(600);
@@ -541,7 +541,7 @@ impl TempDir {
             .duration_since(UNIX_EPOCH)
             .expect("system clock should be after Unix epoch")
             .as_nanos();
-        let id = TEMP_ID.fetch_add(1, Ordering::Relaxed);
+        let id = TEMP_ID.relaxed().fetch_inc();
         let path = std::env::temp_dir().join(format!(
             "tokio-executor-docs-{label}-{}-{timestamp}-{id}",
             std::process::id(),
