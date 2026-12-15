@@ -109,7 +109,7 @@ impl TokioIoExecutorServiceState {
         TokioIoExecutorServiceStats {
             lifecycle: self.lifecycle(),
             task_capacity: self.task_capacity.get(),
-            accepted_unfinished: self.active_tasks.get(),
+            accepted_unfinished: self.active_tasks.load(),
         }
     }
 
@@ -130,7 +130,7 @@ impl TokioIoExecutorServiceState {
     /// been reached.
     #[must_use]
     pub(crate) fn try_accept_task(&self) -> bool {
-        if self.active_tasks.get() >= self.task_capacity.get() {
+        if self.active_tasks.load() >= self.task_capacity.get() {
             return false;
         }
         self.active_tasks.inc();

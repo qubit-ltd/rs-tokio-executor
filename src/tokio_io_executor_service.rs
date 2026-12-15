@@ -274,7 +274,7 @@ impl TokioIoExecutorService {
         let running = {
             let _guard = self.state.lock_submission();
             self.state.stop();
-            self.state.active_tasks.get()
+            self.state.active_tasks.load()
         };
         let cancellation_count = self.state.abort_tracked_tasks();
         self.state.notify_capacity_changed();
