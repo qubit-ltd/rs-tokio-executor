@@ -162,7 +162,7 @@ dependencies = [
  "parking_lot",
  "qubit-atomic 0.19.1",
  "qubit-collections",
- "qubit-fast-cas 0.4.0",
+ "qubit-fast-cas",
  "qubit-function",
  "qubit-lock",
  "qubit-state-machine",
@@ -174,13 +174,6 @@ name = "qubit-fast-cas"
 version = "0.3.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9d0addbf59ca007f40e3adf0d9faef30b946f42bfb0a59b1b4276920a0bfa54"
-
-[[package]]
-name = "qubit-fast-cas"
-version = "0.4.0"
-dependencies = [
- "qubit-atomic 0.19.1 (registry+https://github.com/rust-lang/crates.io-index)",
-]
 
 [[package]]
 name = "qubit-function"
@@ -204,7 +197,7 @@ version = "0.11.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "64ca13c0958dd6cb8e8c5ad5f1af7434f200c92c3199f3d45fc290a5a8eb7e27"
 dependencies = [
- "qubit-fast-cas 0.3.5",
+ "qubit-fast-cas",
  "thiserror",
 ]
 
