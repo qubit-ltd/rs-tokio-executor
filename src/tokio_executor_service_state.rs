@@ -8,12 +8,12 @@
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
-use std::sync::atomic::AtomicU8;
 use std::time::Duration;
 use std::time::Instant;
 
 use parking_lot::Mutex;
 use parking_lot::MutexGuard;
+use qubit_atomic::Atomic;
 use qubit_executor::service::ExecutorServiceLifecycle;
 use qubit_lock::ParkingLotMonitor;
 use tokio::sync::Notify;
@@ -36,7 +36,7 @@ const DEFAULT_TASK_CAPACITY: usize = 1024;
 /// Shared state for [`crate::TokioExecutorService`].
 pub(crate) struct TokioExecutorServiceState {
     /// Stored lifecycle state before derived termination.
-    lifecycle: AtomicU8,
+    lifecycle: Atomic<u8>,
     /// Accepted blocking task counts and synchronous termination monitor.
     task_counts: ParkingLotMonitor<TokioExecutorTaskCounts>,
     /// Maximum number of accepted blocking tasks that have not finished.
@@ -73,7 +73,7 @@ impl TokioExecutorServiceState {
     /// Shared service state configured with the supplied nonzero capacity.
     pub(crate) fn with_task_capacity(task_capacity: NonZeroUsize) -> Self {
         Self {
-            lifecycle: AtomicU8::default(),
+            lifecycle: Atomic::default(),
             task_counts: ParkingLotMonitor::new(TokioExecutorTaskCounts::default()),
             task_capacity,
             submission_lock: Mutex::new(()),

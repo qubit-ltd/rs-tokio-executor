@@ -6,8 +6,8 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 use std::sync::Arc;
-use std::sync::atomic::AtomicU8;
-use std::sync::atomic::Ordering;
+
+use qubit_atomic::Atomic;
 
 use crate::tokio_executor_service_state::TokioExecutorServiceState;
 use crate::tokio_task_registration::TokioTaskRegistration;
@@ -26,7 +26,7 @@ pub(in crate::tokio_service_task_guard) struct TokioServiceTaskTracker {
     /// Service-local marker for removing the tracked abort handle.
     marker: Arc<TokioTaskRegistration>,
     /// One-way task accounting state.
-    task_state: AtomicU8,
+    task_state: Atomic<u8>,
 }
 
 impl TokioServiceTaskTracker {
@@ -48,7 +48,7 @@ impl TokioServiceTaskTracker {
         Self {
             state,
             marker,
-            task_state: AtomicU8::new(TASK_STATE_QUEUED),
+            task_state: Atomic::new(TASK_STATE_QUEUED),
         }
     }
 
@@ -69,12 +69,7 @@ impl TokioServiceTaskTracker {
     ///
     /// `true` if the task may run, or `false` if it was cancelled while queued.
     pub(in crate::tokio_service_task_guard) fn mark_started(&self) -> bool {
-        match self.task_state.compare_exchange(
-            TASK_STATE_QUEUED,
-            TASK_STATE_RUNNING,
-            Ordering::AcqRel,
-            Ordering::Acquire,
-        ) {
+        match self.task_state.compare_exchange(TASK_STATE_QUEUED, TASK_STATE_RUNNING) {
             Ok(_) => {
                 self.state.mark_task_started();
                 true
@@ -90,12 +85,7 @@ impl TokioServiceTaskTracker {
     ///
     /// `true` if queued-task accounting was completed by this call.
     pub(in crate::tokio_service_task_guard) fn finish_queued(&self) -> bool {
-        match self.task_state.compare_exchange(
-            TASK_STATE_QUEUED,
-            TASK_STATE_FINISHED,
-            Ordering::AcqRel,
-            Ordering::Acquire,
-        ) {
+        match self.task_state.compare_exchange(TASK_STATE_QUEUED, TASK_STATE_FINISHED) {
             Ok(_) => {
                 self.state.finish_task(false);
                 true
@@ -116,7 +106,7 @@ impl TokioServiceTaskTracker {
 
     /// Finishes this task from its current accounting state.
     pub(in crate::tokio_service_task_guard) fn finish(&self) {
-        match self.task_state.swap(TASK_STATE_FINISHED, Ordering::AcqRel) {
+        match self.task_state.swap(TASK_STATE_FINISHED) {
             TASK_STATE_QUEUED => self.state.finish_task(false),
             TASK_STATE_RUNNING => self.state.finish_task(true),
             _ => {}

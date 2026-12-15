@@ -6,13 +6,13 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
+
+use qubit_atomic::Atomic;
 
 /// Tracks whether a service-local task has finished registration work.
 pub(crate) struct TokioTaskRegistration {
     /// Atomic completion flag shared by task lifecycle paths.
-    finished: AtomicBool,
+    finished: Atomic<bool>,
 }
 
 impl TokioTaskRegistration {
@@ -23,13 +23,13 @@ impl TokioTaskRegistration {
     /// A reference-counted registration marker.
     pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self {
-            finished: AtomicBool::new(false),
+            finished: Atomic::new(false),
         })
     }
 
     /// Marks this registration as finished for concurrent observers.
     pub(crate) fn finish(&self) {
-        self.finished.store(true, Ordering::Release);
+        self.finished.store(true);
     }
 
     /// Returns whether this registration has finished.
@@ -40,7 +40,7 @@ impl TokioTaskRegistration {
     #[must_use]
     #[inline]
     pub(crate) fn is_finished(&self) -> bool {
-        self.finished.load(Ordering::Acquire)
+        self.finished.load()
     }
 }
 

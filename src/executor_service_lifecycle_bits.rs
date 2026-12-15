@@ -5,9 +5,7 @@
 //
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
-use std::sync::atomic::AtomicU8;
-use std::sync::atomic::Ordering;
-
+use qubit_atomic::Atomic;
 use qubit_executor::service::ExecutorServiceLifecycle;
 
 /// Loads a stored executor-service lifecycle value.
@@ -20,8 +18,8 @@ use qubit_executor::service::ExecutorServiceLifecycle;
 ///
 /// The decoded lifecycle, with unknown values clamped to termination.
 #[inline]
-pub(crate) fn load(lifecycle: &AtomicU8) -> ExecutorServiceLifecycle {
-    from_u8(lifecycle.load(Ordering::Acquire))
+pub(crate) fn load(lifecycle: &Atomic<u8>) -> ExecutorServiceLifecycle {
+    from_u8(lifecycle.load())
 }
 
 /// Transitions a running service to graceful shutdown.
@@ -29,8 +27,8 @@ pub(crate) fn load(lifecycle: &AtomicU8) -> ExecutorServiceLifecycle {
 /// # Parameters
 ///
 /// * `lifecycle` - Atomic lifecycle value to transition when still running.
-pub(crate) fn shutdown(lifecycle: &AtomicU8) {
-    let _ = lifecycle.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+pub(crate) fn shutdown(lifecycle: &Atomic<u8>) {
+    let _ = lifecycle.try_fetch_update(|current| {
         (from_u8(current) == ExecutorServiceLifecycle::Running).then_some(ExecutorServiceLifecycle::ShuttingDown as u8)
     });
 }
@@ -40,8 +38,8 @@ pub(crate) fn shutdown(lifecycle: &AtomicU8) {
 /// # Parameters
 ///
 /// * `lifecycle` - Atomic lifecycle value to overwrite with stopping.
-pub(crate) fn stop(lifecycle: &AtomicU8) {
-    lifecycle.store(ExecutorServiceLifecycle::Stopping as u8, Ordering::Release);
+pub(crate) fn stop(lifecycle: &Atomic<u8>) {
+    lifecycle.store(ExecutorServiceLifecycle::Stopping as u8);
 }
 
 /// Decodes a lifecycle byte, clamping invalid values to termination.

@@ -8,10 +8,9 @@
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
-use std::sync::atomic::AtomicU8;
-
 use parking_lot::Mutex;
 use parking_lot::MutexGuard;
+use qubit_atomic::Atomic;
 use qubit_atomic::AtomicCount;
 use qubit_executor::service::ExecutorServiceLifecycle;
 use tokio::pin;
@@ -34,7 +33,7 @@ const DEFAULT_TASK_CAPACITY: usize = 1024;
 /// Shared state for [`crate::TokioIoExecutorService`].
 pub(crate) struct TokioIoExecutorServiceState {
     /// Stored lifecycle state before derived termination.
-    lifecycle: AtomicU8,
+    lifecycle: Atomic<u8>,
     /// Number of accepted async tasks that have not finished or been aborted.
     pub(crate) active_tasks: AtomicCount,
     /// Maximum number of accepted async tasks that have not finished.
@@ -70,7 +69,7 @@ impl TokioIoExecutorServiceState {
     /// Shared service state configured with the supplied nonzero capacity.
     pub(crate) fn with_task_capacity(task_capacity: NonZeroUsize) -> Self {
         Self {
-            lifecycle: AtomicU8::default(),
+            lifecycle: Atomic::default(),
             active_tasks: AtomicCount::default(),
             task_capacity,
             submission_lock: Mutex::new(()),
