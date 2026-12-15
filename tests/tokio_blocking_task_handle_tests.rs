@@ -10,10 +10,10 @@
 use std::io;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
-use qubit_atomic::Atomic;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use qubit_atomic::Atomic;
 use qubit_executor::CancelResult;
 use qubit_executor::TaskExecutionError;
 use qubit_executor::service::ExecutorService;

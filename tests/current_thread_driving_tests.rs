@@ -43,18 +43,12 @@ fn test_bound_current_thread_runtime_drives_submitted_future_child() {
         })
         .expect("service should accept the future");
 
-    assert!(
-        !polled.load_seq_cst(),
-        "spawn must not drive a current-thread runtime"
-    );
+    assert!(!polled.load_seq_cst(), "spawn must not drive a current-thread runtime");
     let result = runtime
         .block_on(handle)
         .expect("future should finish when runtime is driven");
     assert_eq!(result, 42);
-    assert!(
-        polled.load_seq_cst(),
-        "future should have been polled by block_on"
-    );
+    assert!(polled.load_seq_cst(), "future should have been polled by block_on");
     service.shutdown();
     runtime.block_on(service.await_termination());
 }

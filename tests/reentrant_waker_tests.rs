@@ -217,7 +217,7 @@ async fn run_io_termination_case(
             Reentry::Close(action) => close_io(&reentrant_service, action),
         }),
     }));
-    let mut terminated = Box::pin(service.await_termination());
+    let mut terminated = std::pin::pin!(service.await_termination());
     poll_termination_then_close(terminated.as_mut(), &waker, || close_io(&service, outer));
 }
 
@@ -225,7 +225,7 @@ fn close_after_poll<F>(changes: &mut tokio::sync::watch::Receiver<u64>, waker: &
 where
     F: FnOnce(),
 {
-    let mut changed = Box::pin(changes.changed());
+    let mut changed = std::pin::pin!(changes.changed());
     let mut context = Context::from_waker(waker);
     assert!(matches!(changed.as_mut().poll(&mut context), Poll::Pending));
     close();
@@ -388,7 +388,7 @@ async fn finish_queued_stop_case<H, R, E>(
         Arc::new(Atomic::new(false)),
     );
     let mut capacity = service.capacity_changes();
-    let mut changed = Box::pin(capacity.changed());
+    let mut changed = std::pin::pin!(capacity.changed());
     assert!(matches!(
         changed.as_mut().poll(&mut Context::from_waker(&capacity_waker)),
         Poll::Pending
@@ -580,7 +580,7 @@ fn test_closed_runtime_capacity_waker_child() {
             _ => panic!("unknown reentry action: {reentry}"),
         }),
     }));
-    let mut changed = Box::pin(changes.changed());
+    let mut changed = std::pin::pin!(changes.changed());
     assert!(matches!(
         changed.as_mut().poll(&mut Context::from_waker(&waker)),
         Poll::Pending

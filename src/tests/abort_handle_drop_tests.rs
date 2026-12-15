@@ -99,7 +99,8 @@ fn test_remove_abort_handle_reentrant_drop_child() {
     );
 
     // The registry callback owns the final SharedTaskSlot reference. Removing
-    // it drops the TaskSlot, publishes Dropped, and synchronously invokes Waker.
+    // it drops the TaskSlot, publishes Dropped, and synchronously invokes
+    // Waker.
     state.register_abort_handle(Arc::clone(&marker), abort_handle, move || {
         let _keep_slot_alive_until_registry_drop = slot;
         let _task_guard = task_guard;
@@ -109,14 +110,8 @@ fn test_remove_abort_handle_reentrant_drop_child() {
     state.remove_abort_handle(&marker);
 
     assert!(invoked.load_seq_cst(), "result Waker should run");
-    assert!(
-        entered.load_seq_cst(),
-        "Waker should enter stop-equivalent map path"
-    );
-    assert!(
-        returned.load_seq_cst(),
-        "reentrant abort map operation should return"
-    );
+    assert!(entered.load_seq_cst(), "Waker should enter stop-equivalent map path");
+    assert!(returned.load_seq_cst(), "reentrant abort map operation should return");
     assert!(matches!(
         result.as_mut().poll(&mut context),
         Poll::Ready(Err(TaskExecutionError::Dropped))

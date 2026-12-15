@@ -77,7 +77,8 @@ async fn test_tokio_executor_service_capacity_bounds_and_reuses_completed_slots(
     );
     let (started_tx, started_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
-    // Subscribe before releasing the first task so its completion cannot be missed.
+    // Subscribe before releasing the first task so its completion cannot be
+    // missed.
     let mut changes = service.capacity_changes();
     let first: TaskHandle<(), io::Error> = service
         .submit_callable(move || {

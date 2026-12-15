@@ -8,10 +8,10 @@
 use std::io;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
-use qubit_atomic::Atomic;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use qubit_atomic::Atomic;
 use qubit_executor::service::ExecutorService;
 use qubit_executor::service::ExecutorServiceLifecycle;
 use qubit_executor::service::SubmissionError;

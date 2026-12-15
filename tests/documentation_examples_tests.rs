@@ -144,15 +144,15 @@ unsafe extern "system" {
 #[cfg(windows)]
 impl WindowsJobObject {
     fn new() -> Result<Self, String> {
-        // SAFETY: null attributes/name request a default unnamed Job Object; the
-        // returned handle is checked and owned by this wrapper.
+        // SAFETY: null attributes/name request a default unnamed Job Object;
+        // the returned handle is checked and owned by this wrapper.
         let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
         let handle = std::ptr::NonNull::new(handle)
             .ok_or_else(|| format!("CreateJobObjectW failed: {}", std::io::Error::last_os_error()))?;
         let mut limits = JobObjectExtendedLimitInformation::default();
         limits.basic_limit_information.limit_flags = 0x0000_2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-        // SAFETY: `limits` has the documented repr(C) extended-limit layout and remains
-        // alive for the duration of this synchronous API call.
+        // SAFETY: `limits` has the documented repr(C) extended-limit layout and
+        // remains alive for the duration of this synchronous API call.
         let configured = unsafe {
             SetInformationJobObject(
                 handle.as_ptr(),
@@ -163,7 +163,8 @@ impl WindowsJobObject {
         };
         if configured == 0 {
             let error = std::io::Error::last_os_error();
-            // SAFETY: this wrapper created the handle and no process has been assigned yet.
+            // SAFETY: this wrapper created the handle and no process has been
+            // assigned yet.
             unsafe { CloseHandle(handle.as_ptr()) };
             return Err(format!("configure Job Object kill-on-close: {error}"));
         }
@@ -175,8 +176,8 @@ impl WindowsJobObject {
         let job = self
             .handle
             .ok_or_else(|| "Job Object handle is already closed".to_owned())?;
-        // SAFETY: Child owns a live process handle while this method runs; the Job
-        // Object handle is valid and owned by self.
+        // SAFETY: Child owns a live process handle while this method runs; the
+        // Job Object handle is valid and owned by self.
         let assigned = unsafe { AssignProcessToJobObject(job.as_ptr(), child.as_raw_handle().cast()) };
         if assigned == 0 {
             return Err(format!(
@@ -205,8 +206,8 @@ impl WindowsJobObject {
             size: std::mem::size_of::<ThreadEntry32>() as u32,
             ..ThreadEntry32::default()
         };
-        // SAFETY: `entry` has the documented THREADENTRY32 layout and a valid size
-        // field.
+        // SAFETY: `entry` has the documented THREADENTRY32 layout and a valid
+        // size field.
         let first = unsafe { Thread32First(snapshot, &mut entry) };
         if first == 0 {
             let error = std::io::Error::last_os_error();
@@ -223,11 +224,12 @@ impl WindowsJobObject {
                 matching_thread = Some(entry.thread_id);
                 break;
             }
-            // SAFETY: snapshot remains open and `entry` remains a valid initialized buffer.
+            // SAFETY: snapshot remains open and `entry` remains a valid
+            // initialized buffer.
             found = unsafe { Thread32Next(snapshot, &mut entry) } != 0;
             if !found {
-                // SAFETY: GetLastError reads the calling thread's status from the failed
-                // Toolhelp32 enumeration call.
+                // SAFETY: GetLastError reads the calling thread's status from
+                // the failed Toolhelp32 enumeration call.
                 let error_code = unsafe { GetLastError() };
                 if error_code != 18 {
                     enumeration_error = Some(std::io::Error::from_raw_os_error(error_code as i32));
@@ -244,8 +246,8 @@ impl WindowsJobObject {
             format!("no primary thread found for suspended process {process_id}; close snapshot: {snapshot_close:?}")
         })?;
 
-        // SAFETY: OpenThread returns an owned handle for the enumerated thread ID or
-        // null.
+        // SAFETY: OpenThread returns an owned handle for the enumerated thread
+        // ID or null.
         let thread = unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0, thread_id) };
         let thread = std::ptr::NonNull::new(thread).ok_or_else(|| {
             format!(
@@ -253,7 +255,8 @@ impl WindowsJobObject {
                 std::io::Error::last_os_error()
             )
         })?;
-        // SAFETY: the owned thread handle requests THREAD_SUSPEND_RESUME access.
+        // SAFETY: the owned thread handle requests THREAD_SUSPEND_RESUME
+        // access.
         let previous_suspend_count = unsafe { ResumeThread(thread.as_ptr()) };
         let resume_error = (previous_suspend_count == u32::MAX).then(std::io::Error::last_os_error);
         let thread_close = close_windows_handle(thread.as_ptr(), "primary thread");
@@ -276,7 +279,8 @@ impl WindowsJobObject {
         let Some(handle) = self.handle else {
             return Ok(());
         };
-        // SAFETY: this wrapper uniquely owns the handle and closes it at most once.
+        // SAFETY: this wrapper uniquely owns the handle and closes it at most
+        // once.
         if unsafe { CloseHandle(handle.as_ptr()) } == 0 {
             return Err(format!(
                 "CloseHandle(Job Object) failed: {}",
@@ -290,7 +294,8 @@ impl WindowsJobObject {
 
 #[cfg(windows)]
 fn close_windows_handle(handle: *mut std::ffi::c_void, label: &str) -> Result<(), String> {
-    // SAFETY: caller passes a valid owned Win32 handle and closes it exactly once.
+    // SAFETY: caller passes a valid owned Win32 handle and closes it exactly
+    // once.
     if unsafe { CloseHandle(handle) } == 0 {
         return Err(format!(
             "CloseHandle({label}) failed: {}",
@@ -383,7 +388,8 @@ impl ChildGuard {
 
 impl Drop for ChildGuard {
     fn drop(&mut self) {
-        // The root may already have exited while descendants remain in its tree.
+        // The root may already have exited while descendants remain in its
+        // tree.
         let _ = self.terminate_tree("watchdog child drop");
     }
 }

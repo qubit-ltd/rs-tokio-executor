@@ -67,7 +67,8 @@ async fn test_tokio_executor_tracked_task_is_done_reports_completion() {
                 .take()
                 .expect("started sender should be available")
                 .send(());
-            // Dropping release_tx also unblocks the closure if an assertion fails.
+            // Dropping release_tx also unblocks the closure if an assertion
+            // fails.
             let _ = release_rx
                 .lock()
                 .expect("release receiver mutex should not be poisoned")
