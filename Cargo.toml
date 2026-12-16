@@ -37,9 +37,9 @@ tokio = { version = "^1.54", features = ["rt", "sync"] }
 
 parking_lot = "^0.12"
 qubit-atomic = "^0.19"
-qubit-function = "^0.18"
+qubit-function = "^0.19"
 qubit-executor = { version = "^0.9", path = "../rs-executor" }
-qubit-lock = { default-features = false, features = ["monitor", "parking-lot"], version = "^0.14" }
+qubit-lock = { default-features = false, features = ["monitor", "parking-lot"], version = "^0.15" }
 
 [dev-dependencies]
 semver = "^1.0"
