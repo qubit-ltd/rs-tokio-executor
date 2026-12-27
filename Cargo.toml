@@ -1,6 +1,6 @@
 [package]
 name = "qubit-tokio-executor"
-version = "0.12.5"
+version = "0.12.6"
 publish = true
 edition = "2024"
 rust-version = "1.100.1"
@@ -8,7 +8,6 @@ authors = ["Haixing Hu <starfish.hu@gmail.com>"]
 license = "Apache-2.0"
 repository = "https://github.com/qubit-ltd/rs-tokio-executor"
 description = "Tokio-backed executor and executor service implementations for Qubit Rust libraries"
-homepage = "https://github.com/qubit-ltd/rs-tokio-executor"
 documentation = "https://docs.rs/qubit-tokio-executor"
 readme = "README.md"
 keywords = ["tokio", "executor", "async", "concurrency"]
@@ -34,11 +33,11 @@ doctest = true
 
 [dependencies]
 tokio = { version = "^1.54", features = ["rt", "sync"] }
-
 parking_lot = "^0.12"
+
 qubit-atomic = "^0.19"
 qubit-function = "^0.19"
-qubit-executor = { version = "^0.9", path = "../rs-executor" }
+qubit-executor = { version = "^0.9" }
 qubit-lock = { default-features = false, features = ["monitor", "parking-lot"], version = "^0.15" }
 
 [dev-dependencies]
@@ -46,11 +45,3 @@ semver = "^1.0"
 toml = "^1.2"
 tokio = { version = "^1.54", features = ["macros", "rt-multi-thread", "time"] }
 
-[workspace]
-
-[workspace.metadata.rs-infra]
-verify-path-dependency-branches = true
-
-[workspace.metadata.rs-infra.path-dependencies."../rs-executor"]
-git = "https://github.com/qubit-ltd/rs-executor.git"
-branch = "dev-starfish"
