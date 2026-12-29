@@ -35,12 +35,12 @@ fn package_version() -> String {
 }
 
 /// Ensures all user-facing installation snippets use the crate package
-/// major.minor line.
+/// caret major.minor requirement.
 #[test]
 fn test_user_docs_use_current_crate_version() {
     let version = package_version();
     let minor_version = minor_series(&version).expect("package version should have major.minor");
-    let dependency = format!("qubit-tokio-executor = \"{minor_version}\"");
+    let dependency = format!("qubit-tokio-executor = \"^{minor_version}\"");
     let readme_en = read_project_file("README.md");
     let readme_zh = read_project_file("README.zh_CN.md");
     let guide_en = read_project_file("doc/user_guide.md");

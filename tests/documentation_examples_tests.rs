@@ -757,7 +757,7 @@ fn validate_document_dependencies(
             .get("qubit-tokio-executor")
             .ok_or_else(|| format!("{source}:{line}: missing qubit-tokio-executor dependency"))?;
         let version_parts: Vec<&str> = package_version.split('.').collect();
-        let expected_series = format!("{}.{}", version_parts[0], version_parts[1]);
+        let expected_series = format!("^{}.{}", version_parts[0], version_parts[1]);
         if tokio_executor.version != expected_series {
             return Err(format!(
                 "{source}:{line}: qubit-tokio-executor must use {expected_series}, found {}",
@@ -1196,21 +1196,26 @@ fn test_document_example_watchdog_cleans_descendants_when_root_hangs_or_exits() 
 
 #[test]
 fn test_install_parser_accepts_valid_toml_syntax() {
-    let source = r#"
+    let version = package_version(Path::new(env!("CARGO_MANIFEST_DIR")));
+    let version_parts: Vec<&str> = version.split('.').collect();
+    let expected_series = format!("^{}.{}", version_parts[0], version_parts[1]);
+    let source = format!(
+        r#"
         [dependencies]
-        qubit-tokio-executor = '0.12' # valid comment
+        qubit-tokio-executor = '{expected_series}' # valid comment
         qubit-executor = "0.9\u002e1"
-        tokio = {
+        tokio = {{
             version = '1.54',
             features = [
                 'macros',
                 'rt-multi-thread',
                 'time',
             ],
-        }
-    "#;
-    let parsed = parse_install_toml(source).expect("valid TOML dependency syntax should parse");
-    assert_eq!(parsed["qubit-tokio-executor"].version, "0.12");
+        }}
+    "#
+    );
+    let parsed = parse_install_toml(&source).expect("valid TOML dependency syntax should parse");
+    assert_eq!(parsed["qubit-tokio-executor"].version, expected_series);
     assert_eq!(parsed["qubit-executor"].version, "0.9.1");
     assert_eq!(
         parsed["tokio"],
@@ -1295,10 +1300,15 @@ fn test_install_parser_rejects_invalid_toml_and_missing_required_features() {
             assert!(error.contains(field), "{case}: {error}");
         }
     }
-    let missing_feature = "```toml\n[dependencies]\nqubit-tokio-executor = \"0.12\"\nqubit-executor = \"0.9.1\"\ntokio = { version = \"1.54\", features = [\"macros\", \"time\"] }\n```";
+    let version = package_version(Path::new(env!("CARGO_MANIFEST_DIR")));
+    let version_parts: Vec<&str> = version.split('.').collect();
+    let expected_series = format!("^{}.{}", version_parts[0], version_parts[1]);
+    let missing_feature = format!(
+        "```toml\n[dependencies]\nqubit-tokio-executor = \"{expected_series}\"\nqubit-executor = \"0.9.1\"\ntokio = {{ version = \"1.54\", features = [\"macros\", \"time\"] }}\n```"
+    );
     let manifest =
         "[dependencies]\nqubit-executor = \"^0.9.1\"\ntokio = { version = \"^1.54\", features = [\"rt\", \"sync\"] }";
-    let error = validate_document_dependencies(missing_feature, "missing-feature.md", "0.12.0", manifest)
+    let error = validate_document_dependencies(&missing_feature, "missing-feature.md", &version, manifest)
         .expect_err("missing Tokio feature should be rejected");
     assert!(error.contains("missing `rt-multi-thread` feature"), "{error}");
 }

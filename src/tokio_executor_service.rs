@@ -618,7 +618,7 @@ impl ExecutorService for TokioExecutorService {
     /// Termination describes service accounting. It does not guarantee that
     /// Tokio has destroyed cancelled queued closures or their captures.
     ///
-    /// See the [runtime guide](https://github.com/qubit-ltd/rs-tokio-executor/blob/v0.12.0/doc/user_guide.md#runtime-lifetime-and-driver-progress)
+    /// See the [runtime guide](https://github.com/qubit-ltd/rs-tokio-executor/blob/v0.13.0/doc/user_guide.md#runtime-lifetime-and-driver-progress)
     /// for runtime lifetime and driver requirements.
     fn wait_termination(&self) {
         self.state.wait_termination();
@@ -636,7 +636,7 @@ impl ExecutorService for TokioExecutorService {
     /// Termination describes service accounting. It does not guarantee that
     /// Tokio has destroyed cancelled queued closures or their captures.
     ///
-    /// See the [runtime guide](https://github.com/qubit-ltd/rs-tokio-executor/blob/v0.12.0/doc/user_guide.md#runtime-lifetime-and-driver-progress)
+    /// See the [runtime guide](https://github.com/qubit-ltd/rs-tokio-executor/blob/v0.13.0/doc/user_guide.md#runtime-lifetime-and-driver-progress)
     /// for runtime lifetime and driver requirements.
     ///
     /// # Returns
@@ -698,7 +698,7 @@ impl TokioExecutorService {
     /// Termination describes service accounting. It does not guarantee that
     /// Tokio has destroyed cancelled queued closures or their captures.
     ///
-    /// See the [runtime guide](https://github.com/qubit-ltd/rs-tokio-executor/blob/v0.12.0/doc/user_guide.md#runtime-lifetime-and-driver-progress)
+    /// See the [runtime guide](https://github.com/qubit-ltd/rs-tokio-executor/blob/v0.13.0/doc/user_guide.md#runtime-lifetime-and-driver-progress)
     /// for runtime lifetime and driver requirements.
     ///
     /// # Returns

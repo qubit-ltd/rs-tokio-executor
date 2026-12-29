@@ -1,6 +1,6 @@
 # Concurrency Protocol
 
-This document describes the implementation in this repository for `qubit-tokio-executor` 0.12.0. It is a maintainer guide to the current source, not a promise that Tokio will schedule work in a particular order. Source and test links are relative to this crate.
+This document describes the implementation in this repository for `qubit-tokio-executor` 0.13.0. It is a maintainer guide to the current source, not a promise that Tokio will schedule work in a particular order. Source and test links are relative to this crate.
 
 ## 1. Execution domains
 
