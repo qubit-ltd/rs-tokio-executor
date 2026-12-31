@@ -8,7 +8,7 @@
 //! # Qubit Tokio Executor
 //!
 //! Tokio-backed executors and executor services for Qubit tasks (version
-//! 0.13.0).
+//! 0.14.0).
 //!
 //! Choose a type by the work you need to schedule and the lifecycle controls
 //! you need:
@@ -74,10 +74,10 @@
 //!
 //! # Further reading
 //!
-//! The [0.13.0 user guide](https://github.com/qubit-ltd/rs-tokio-executor/blob/v0.13.0/doc/user_guide.md)
-//! covers application usage. The [0.13.0 concurrency design](https://github.com/qubit-ltd/rs-tokio-executor/blob/v0.13.0/doc/concurrency-design.md)
+//! The [0.14.0 user guide](https://github.com/qubit-ltd/rs-tokio-executor/blob/v0.14.0/doc/user_guide.md)
+//! covers application usage. The [0.14.0 concurrency design](https://github.com/qubit-ltd/rs-tokio-executor/blob/v0.14.0/doc/concurrency-design.md)
 //! documents implementation protocols for maintainers. These links are pinned
-//! to the crate release and describe version 0.13.0.
+//! to the crate release and describe version 0.14.0.
 
 mod executor_service_lifecycle_bits;
 mod internal;

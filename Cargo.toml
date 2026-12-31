@@ -1,6 +1,6 @@
 [package]
 name = "qubit-tokio-executor"
-version = "0.13.0"
+version = "0.14.0"
 publish = true
 edition = "2024"
 rust-version = "1.100.1"
@@ -37,8 +37,8 @@ parking_lot = "^0.12"
 
 qubit-atomic = "^0.19"
 qubit-function = "^0.19"
-qubit-executor = { version = "^0.10" }
-qubit-lock = { default-features = false, features = ["monitor", "parking-lot"], version = "^0.15" }
+qubit-executor = { version = "^0.11" }
+qubit-lock = { default-features = false, features = ["monitor", "parking-lot"], version = "^0.16" }
 
 [dev-dependencies]
 semver = "^1.0"

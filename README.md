@@ -16,8 +16,8 @@ executor abstractions.
 
 ```toml
 [dependencies]
-qubit-tokio-executor = "^0.13"
-qubit-executor = "0.10"
+qubit-tokio-executor = "^0.14"
+qubit-executor = "0.11"
 tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "time"] }
 ```
 

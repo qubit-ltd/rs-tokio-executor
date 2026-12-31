@@ -2,7 +2,7 @@
 
 [中文](user_guide.zh_CN.md) | [README](../README.md) | [API documentation](https://docs.rs/qubit-tokio-executor)
 
-Applies to `qubit-tokio-executor` 0.13. This guide is for Rust application
+Applies to `qubit-tokio-executor` ^0.14. This guide is for Rust application
 authors who already run Tokio and want Qubit's task-result and service-lifecycle
 abstractions for blocking callables or asynchronous futures.
 
@@ -58,8 +58,8 @@ appropriate boundary because the parser can occupy an OS thread.
 
 ```toml
 [dependencies]
-qubit-tokio-executor = "^0.13"
-qubit-executor = "0.10"
+qubit-tokio-executor = "^0.14"
+qubit-executor = "0.11"
 tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "time"] }
 ```
 
